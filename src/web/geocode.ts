@@ -2,6 +2,7 @@
 // (freier Suchdienst auf Basis von OpenStreetMap, betrieben von komoot; faire Nutzung, kein Account).
 
 import type { LngLat, Stop } from '../core/types';
+import { distance } from '../core/geo';
 import { getStops } from './data';
 
 export interface Place {
@@ -53,9 +54,7 @@ const VENUE_LABEL: Record<string, string> = {
 const venueCache = new Map<string, Promise<[string, number, number, string, string][]>>();
 
 /** Bars, Clubs, Restaurants usw. der Stadt nach Namen suchen (aus den eigenen Daten, ohne Online-Dienst) */
-export async function searchVenues(q: string, city: string): Promise<Place[]> {
-  const n = norm(q.trim());
-  if (n.length < 2) return [];
+function venuesOf(city: string) {
   let p = venueCache.get(city);
   if (!p) {
     p = fetch(`${import.meta.env.BASE_URL}data/orte-${city}.json`)
@@ -63,7 +62,24 @@ export async function searchVenues(q: string, city: string): Promise<Place[]> {
       .catch(() => []);
     venueCache.set(city, p);
   }
-  const list = await p;
+  return p;
+}
+
+/** Benanntes Lokal (Bar, Club, Restaurant …) direkt an dieser Stelle, z. B. zum Bewerten als Ort */
+export async function venueAt(p: LngLat, city: string, maxMeters = 30): Promise<{ name: string; meters: number } | null> {
+  let best: { name: string; meters: number } | null = null;
+  for (const v of await venuesOf(city)) {
+    if (Math.abs(v[2] - p[1]) > 0.001) continue;
+    const d = distance(p, [v[1], v[2]]);
+    if (d <= maxMeters && (!best || d < best.meters)) best = { name: v[0], meters: d };
+  }
+  return best;
+}
+
+export async function searchVenues(q: string, city: string): Promise<Place[]> {
+  const n = norm(q.trim());
+  if (n.length < 2) return [];
+  const list = await venuesOf(city);
   // Clubs und Bars zuerst, dann Treffer am Wortanfang
   const rank = (kind: string) => (kind === 'nightclub' ? 0 : ['bar', 'pub', 'biergarten'].includes(kind) ? 1 : 2);
   return list

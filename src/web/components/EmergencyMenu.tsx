@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { buildMessage, smsLink, telLink, whatsappLink, type Contact, type MessageKind } from '../../core/contacts';
 import { emergencyFor, helplinesFor, silentCallFor, COUNTRY_OF } from '../../core/helplines';
+import { nearestSafePlaces, safePlaceText, type SafePlace } from '../../core/ratings';
+import { formatDistance } from '../format';
 import { currentCity } from '../region';
 import { SvgIcon } from './Icon';
 import type { LngLat } from '../../core/types';
@@ -19,6 +21,52 @@ interface Props {
   lastPosition?: { coords: LngLat; time: number } | null;
   /** gewählte Stadt ('wien', 'linz') für regionale Hilfsstellen */
   city?: string;
+  /** eigene sichere Orte (aus Bewertungen) */
+  safePlaces?: SafePlace[];
+  /** Weg zu einem sicheren Ort planen (ab dem aktuellen Standort) */
+  onGoTo?: (place: SafePlace, from: LngLat) => void;
+}
+
+/** Nächste eigene sichere Orte: Standort nur auf Knopfdruck, wird nicht gespeichert */
+function SafePlaceFinder({ places, lastPosition, onGoTo }: { places: SafePlace[]; lastPosition?: { coords: LngLat; time: number } | null; onGoTo?: (place: SafePlace, from: LngLat) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ from: LngLat; list: (SafePlace & { meters: number })[] } | 'nopos' | null>(null);
+  if (!places.length)
+    return <p className="muted">Noch keine sicheren Orte. Wenn du einen Ort bewertest und er sich sicher anfühlt, kannst du ihn als sicheren Ort markieren.</p>;
+  const find = async () => {
+    setBusy(true);
+    const pos = lastPosition ?? (await currentPosition());
+    setBusy(false);
+    setResult(pos ? { from: pos.coords, list: nearestSafePlaces(places, pos.coords, 2000) } : 'nopos');
+  };
+  return (
+    <>
+      {result === null && (
+        <button type="button" className="btn" onClick={find} disabled={busy}>
+          {busy ? 'Standort wird gesucht …' : 'Sichere Orte in meiner Nähe zeigen'}
+        </button>
+      )}
+      {result === 'nopos' && <p className="muted">Dein Standort ist gerade nicht verfügbar. Deine sicheren Orte siehst du auf der Karte.</p>}
+      {result && result !== 'nopos' && result.list.length === 0 && <p className="muted">Im Umkreis von 2 km ist keiner deiner sicheren Orte.</p>}
+      {result && result !== 'nopos' && result.list.length > 0 && (
+        <ul className="helplines">
+          {result.list.map((p) => (
+            <li key={p.ids[0]}>
+              <span>
+                <b>{p.name || 'Sicherer Ort'}</b> · ca. {formatDistance(p.meters)} Luftlinie
+              </span>
+              <span className="muted">{safePlaceText(p)}</span>
+              {onGoTo && (
+                <button type="button" className="btn small" onClick={() => onGoTo(p, result.from)}>
+                  Weg dorthin
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
 }
 
 /** Standort einmalig abfragen (nur auf Knopfdruck, wird nicht gespeichert) */
@@ -97,7 +145,7 @@ export function SilentCallHint() {
 }
 
 /** Notfall-Menü: Notrufe, eigene Kontakte, Hilfsstellen, stiller Notruf, Fake-Anruf */
-export function EmergencyMenu({ contacts, onContactsChange, onClose, onFakeCall, onAlarm, lastPosition, city = 'wien' }: Props) {
+export function EmergencyMenu({ contacts, onContactsChange, onClose, onFakeCall, onAlarm, lastPosition, city = 'wien', safePlaces = [], onGoTo }: Props) {
   const [editContacts, setEditContacts] = useState(false);
   return (
     <Modal title="Hilfe & Notruf" onClose={onClose} variant="sos-modal">
@@ -106,6 +154,12 @@ export function EmergencyMenu({ contacts, onContactsChange, onClose, onFakeCall,
         <EmergencyButtons />
         <p className="fineprint">Der Anruf startet direkt über dein Telefon.{COUNTRY_OF[city] !== 'us' && ' 112 funktioniert auch ohne SIM-PIN.'}</p>
         <SilentCallHint />
+      </section>
+
+      <section className="sos-section" aria-labelledby="sos-sicher">
+        <h3 id="sos-sicher">Sicherer Ort in der Nähe</h3>
+        <SafePlaceFinder places={safePlaces} lastPosition={lastPosition} onGoTo={onGoTo} />
+        <p className="fineprint">Deine eigenen sicheren Orte, nur auf diesem Gerät. Ob ein Ort gerade geöffnet hat, weiß Goodway nicht immer.</p>
       </section>
 
       <section className="sos-section" aria-labelledby="sos-reden">

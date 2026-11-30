@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { noteWarning, REASONS, SCORE_LABELS, type Rating, type RatingTarget, type Reason } from '../../core/ratings';
+import { noteWarning, REASONS, SAFE_FOR, SAFE_HELPS, SCORE_LABELS, type Rating, type RatingTarget, type Reason, type SafeFor, type SafeHelp } from '../../core/ratings';
 import type { LngLat } from '../../core/types';
 import { Modal } from './Modal';
 
@@ -27,7 +27,12 @@ export function RatingForm({ target, coords, when, photo, onSave, onClose }: Pro
   const [hour, setHour] = useState(start.getHours());
   const [reasons, setReasons] = useState<Reason[]>([]);
   const [note, setNote] = useState('');
+  const [safeFor, setSafeFor] = useState<SafeFor[]>([]);
+  const [helps, setHelps] = useState<SafeHelp[]>([]);
   const warning = noteWarning(note);
+  // „Sicherer Ort“ nur für Orte und Haltestellen und nur, wenn sich der Ort eher oder sehr sicher angefühlt hat
+  const canBeSafe = target.type !== 'edge' && score !== null && score >= 4;
+  const toggle = <T,>(list: T[], x: T, on: boolean) => (on ? [...list, x] : list.filter((y) => y !== x));
 
   return (
     <Modal title="Wie sicher hast du dich gefühlt?" onClose={onClose}>
@@ -86,6 +91,31 @@ export function RatingForm({ target, coords, when, photo, onSave, onClose }: Pro
         </div>
       </fieldset>
 
+      {canBeSafe && (
+        <fieldset className="field reasons safe-place">
+          <legend>Sicherer Ort? (optional)</legend>
+          <p className="fineprint">Für wen fühlt sich dieser Ort sicher an?</p>
+          <div className="reason-chips">
+            {(Object.keys(SAFE_FOR) as SafeFor[]).map((f) => (
+              <label key={f} className={`chip ${safeFor.includes(f) ? 'active' : ''}`}>
+                <input type="checkbox" className="sr-only" checked={safeFor.includes(f)} onChange={(e) => setSafeFor(toggle(safeFor, f, e.target.checked))} />
+                {SAFE_FOR[f]}
+              </label>
+            ))}
+          </div>
+          <p className="fineprint">Was macht ihn sicher?</p>
+          <div className="reason-chips">
+            {(Object.keys(SAFE_HELPS) as SafeHelp[]).map((h) => (
+              <label key={h} className={`chip ${helps.includes(h) ? 'active' : ''}`}>
+                <input type="checkbox" className="sr-only" checked={helps.includes(h)} onChange={(e) => setHelps(toggle(helps, h, e.target.checked))} />
+                {SAFE_HELPS[h]}
+              </label>
+            ))}
+          </div>
+          <p className="fineprint">Sichere Orte erscheinen auf deiner Karte und im SOS-Menü. Goodway fragt nie, wer du bist. Diese Angaben bleiben auf deinem Gerät und werden nie geteilt.</p>
+        </fieldset>
+      )}
+
       <label className="field">
         <span>Notiz (optional)</span>
         <textarea rows={2} maxLength={280} value={note} onChange={(e) => setNote(e.target.value)} placeholder="z. B. Unterführung sehr dunkel, niemand unterwegs" />
@@ -97,7 +127,21 @@ export function RatingForm({ target, coords, when, photo, onSave, onClose }: Pro
         type="button"
         className="btn primary big"
         disabled={score === null}
-        onClick={() => score && onSave({ target, coords, score, weekday, hour, reasons, note: note.trim(), ...(photo ? { photoId: photo.id } : {}) })}
+        onClick={() =>
+          score &&
+          onSave({
+            target,
+            coords,
+            score,
+            weekday,
+            hour,
+            reasons,
+            note: note.trim(),
+            ...(photo ? { photoId: photo.id } : {}),
+            ...(canBeSafe && safeFor.length ? { safeFor } : {}),
+            ...(canBeSafe && helps.length ? { helps } : {}),
+          })
+        }
       >
         Bewertung speichern
       </button>

@@ -10,7 +10,7 @@ import { cityOf, type LngLat } from '../core/types';
 import type { Contact } from '../core/contacts';
 import { distance, remainingAlong } from '../core/geo';
 import { WALK_SPEED } from '../core/routing';
-import { edgeKey, matchesTime, newRating, SCORE_LABELS, timeFilterFor, WEEKDAY_SHORT, type Rating, type RatingTarget } from '../core/ratings';
+import { edgeKey, matchesTime, newRating, safePlaces, safePlaceText, SCORE_LABELS, timeFilterFor, WEEKDAY_SHORT, type Rating, type RatingTarget } from '../core/ratings';
 import { RatingForm } from './components/RatingForm';
 import { RatingsPanel, type RatingsView } from './components/RatingsPanel';
 import { AlarmScreen } from './components/AlarmScreen';
@@ -36,7 +36,7 @@ import { coverageTiles, mapillaryToken, type Photo } from './mapillary';
 import { TimePicker } from './components/TimePicker';
 import { getPlanner, getStops } from './data';
 import { formatDistance, formatDuration, formatTime } from './format';
-import type { Place } from './geocode';
+import { venueAt, type Place } from './geocode';
 import { clearAll, useStored } from './storage';
 import { useEscort } from './useEscort';
 import { useLiveShare } from './liveShare';
@@ -232,7 +232,20 @@ export function App() {
     );
   }, [visibleRatings]);
 
-  /** Was wurde angetippt? Haltestelle (bis 40 m), sonst Wegstück (bis 25 m), sonst freier Ort */
+  // Eigene sichere Orte (aus Bewertungen) – unabhängig von der Uhrzeit, aus nur mit allen Bewertungen
+  const mySafePlaces = useMemo(() => safePlaces(ratings), [ratings]);
+  useEffect(() => {
+    map.current?.setSafePlaces(
+      ratingsView === 'off'
+        ? []
+        : mySafePlaces.map((p) => {
+            const text = safePlaceText(p);
+            return { coords: p.coords, label: `Sicherer Ort: ${p.name || 'Ort'}${text ? ` – ${text}` : ''}` };
+          }),
+    );
+  }, [mySafePlaces, ratingsView]);
+
+  /** Was wurde angetippt? Haltestelle (bis 40 m), sonst Lokal oder Wegstück (was näher ist), sonst freier Ort */
   const resolveTarget = useCallback(
     async (p: LngLat): Promise<RatingTarget> => {
       const stops = await getStops();
@@ -242,14 +255,17 @@ export function App() {
         if (d < 40 && (!best || d < best.d)) best = { name: s.name, id: s.id, d };
       }
       if (best) return { type: 'stop', key: `${best.name}`, name: best.name };
+      // Bar, Club, Restaurant direkt an der Stelle: als Ort bewerten (z. B. als sicheren Ort)
+      const venue = await venueAt(p, city).catch(() => null);
       if (planner) {
         await planner.ensureDistricts([p], 100);
         const hit = planner.graph.nearestEdge(p, 25);
-        if (hit) return { type: 'edge', key: edgeKey(planner.graph, hit.edge), name: hit.edge.name || 'Fußweg' };
+        if (hit && !(venue && venue.meters < hit.distance)) return { type: 'edge', key: edgeKey(planner.graph, hit.edge), name: hit.edge.name || 'Fußweg' };
       }
+      if (venue) return { type: 'place', name: venue.name };
       return { type: 'place', name: 'Ort auf der Karte' };
     },
-    [planner],
+    [planner, city],
   );
 
   const mlyToken = mapillaryToken(settings.mapillaryToken);
@@ -811,6 +827,12 @@ export function App() {
           }}
           lastPosition={escort.lastPos}
           city={cityInfo.id}
+          safePlaces={mySafePlaces}
+          onGoTo={(place, from) => {
+            setShowSos(false);
+            setStart({ label: 'Mein Standort', coords: from, kind: 'location' });
+            setEnd({ label: place.name || 'Sicherer Ort', coords: place.coords, kind: 'map' });
+          }}
           onAlarm={() => {
             unlockAudio();
             setShowSos(false);
