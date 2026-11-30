@@ -3021,3 +3021,8 @@ details.more summary {
   background-position: center;
   border-radius: 50%;
 }
+
+.helplines li .btn.small {
+  justify-self: start;
+  margin-top: 4px;
+}

@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { Planner } from '../planner';
-import { edgeKey, matchesTime, newRating, timeFilterFor } from '../ratings';
+import { edgeKey, matchesTime, nearestSafePlaces, newRating, safePlaces, safePlaceText, timeFilterFor, type Rating } from '../ratings';
+import { toShared } from '../sharedRatings';
 
 const load = async <T,>(file: string): Promise<T> => JSON.parse(readFileSync(`public/data/${file}`, 'utf8')) as T;
 
@@ -44,5 +45,61 @@ describe('Bewertungen im Routing', () => {
     const shared = after.safest.coords.filter((c) => mids.some((m) => m[0] === c[0] && m[1] === c[1])).length;
     expect(shared).toBeLessThan(mids.length * 0.5);
     expect(after.safest.classes.bad).toBeLessThan(0.2);
+  });
+});
+
+describe('Sichere Orte', () => {
+  const base: Pick<Rating, 'weekday' | 'hour' | 'reasons' | 'note'> = { weekday: 5, hour: 23, reasons: [], note: '' };
+  const mk = (over: Partial<Rating> & Pick<Rating, 'score' | 'coords'>, createdAt: string): Rating => ({
+    id: createdAt,
+    version: 1,
+    target: { type: 'place', name: 'Bar Beispiel' },
+    ...base,
+    createdAt,
+    ...over,
+  });
+  const bar: [number, number] = [8.53, 47.37];
+  const nearBar: [number, number] = [8.5301, 47.3701]; // ca. 13 m daneben
+
+  it('fasst Bewertungen derselben Stelle zusammen und sammelt die Merkmale', () => {
+    const list = safePlaces([
+      mk({ score: 5, coords: bar, safeFor: ['queer'], helps: ['staff'] }, '2026-11-01'),
+      mk({ score: 4, coords: nearBar, safeFor: ['flinta', 'queer'], helps: ['people'] }, '2026-11-02'),
+    ]);
+    expect(list).toHaveLength(1);
+    expect(list[0].safeFor).toEqual(['queer', 'flinta']);
+    expect(list[0].helps).toEqual(['staff', 'people']);
+    expect(list[0].count).toBe(2);
+    expect(safePlaceText(list[0])).toContain('Sicher für: queere Menschen, FLINTA*');
+  });
+
+  it('braucht mindestens „eher sicher“ und ein Merkmal; Wegstücke zählen nie', () => {
+    expect(safePlaces([mk({ score: 3, coords: bar, safeFor: ['bipoc'] }, '2026-11-01')])).toHaveLength(0);
+    expect(safePlaces([mk({ score: 5, coords: bar }, '2026-11-01')])).toHaveLength(0);
+    expect(safePlaces([mk({ score: 5, coords: bar, safeFor: ['bipoc'], target: { type: 'edge', key: '1-2', name: 'Gasse' } }, '2026-11-01')])).toHaveLength(0);
+  });
+
+  it('eine spätere „unsicher“-Bewertung hebt den sicheren Ort auf', () => {
+    const list = safePlaces([
+      mk({ score: 5, coords: bar, safeFor: ['queer'] }, '2026-11-01'),
+      mk({ score: 1, coords: nearBar, reasons: ['harassed'] }, '2026-11-20'),
+    ]);
+    expect(list).toHaveLength(0);
+  });
+
+  it('findet die nächsten sicheren Orte im Umkreis', () => {
+    const list = safePlaces([
+      mk({ score: 5, coords: bar, safeFor: ['queer'] }, '2026-11-01'),
+      mk({ score: 5, coords: [8.56, 47.37], helps: ['awareness'], target: { type: 'place', name: 'Club weit weg' } }, '2026-11-02'),
+    ]);
+    const near = nearestSafePlaces(list, [8.531, 47.37], 1000);
+    expect(near.map((p) => p.name)).toEqual(['Bar Beispiel']);
+    expect(near[0].meters).toBeLessThan(100);
+  });
+
+  it('sichere Orte werden nicht geteilt', () => {
+    const stop = mk({ score: 5, coords: bar, safeFor: ['flinta'], target: { type: 'stop', key: 'Haltestelle X', name: 'Haltestelle X' } }, '2026-11-01');
+    const shared = toShared(stop, 'gerät-1');
+    expect(shared && 'safeFor' in shared).toBe(false);
   });
 });

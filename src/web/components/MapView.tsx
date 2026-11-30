@@ -34,6 +34,8 @@ export interface MapHandle {
   showPlan(plan: PlanResult | null, selected: Selection, date: Date): void;
   setPoints(start: LngLat | null, end: LngLat | null): void;
   setRatings(points: RatingPoint[]): void;
+  /** Eigene sichere Orte (aus Bewertungen) */
+  setSafePlaces(points: { coords: LngLat; label: string }[]): void;
   /** Zuhause als neutrales Symbol (ohne Beschriftung), null = ausblenden */
   setHome(p: LngLat | null): void;
   /** Ebene „hier gibt es Straßenfotos“ (Mapillary), null = aus */
@@ -375,6 +377,25 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView({ index, ci
           if (!f) return;
           new maplibregl.Popup({ closeButton: false }).setLngLat(e.lngLat).setText(String(f.properties.label)).addTo(map);
         });
+
+        // Eigene sichere Orte: Ring in der Akzentfarbe, über den Bewertungspunkten
+        map.addSource('safe-places', { type: 'geojson', data: empty });
+        map.addLayer({
+          id: 'safe-places',
+          type: 'circle',
+          source: 'safe-places',
+          paint: {
+            'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 5, 17, 12],
+            'circle-color': '#15131f',
+            'circle-stroke-color': '#c7b8ff',
+            'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 11, 2, 17, 4],
+          },
+        });
+        map.on('click', 'safe-places', (e) => {
+          const f = e.features?.[0];
+          if (!f) return;
+          new maplibregl.Popup({ closeButton: false }).setLngLat(e.lngLat).setText(String(f.properties.label)).addTo(map);
+        });
         resolve();
       });
     });
@@ -523,6 +544,19 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView({ index, ci
           features: points.map((p) => ({
             type: 'Feature',
             properties: { score: p.score, label: p.label },
+            geometry: { type: 'Point', coordinates: p.coords },
+          })),
+        });
+      });
+    },
+
+    setSafePlaces(points) {
+      ready.current?.then(() => {
+        (mapRef.current!.getSource('safe-places') as GeoJSONSource).setData({
+          type: 'FeatureCollection',
+          features: points.map((p) => ({
+            type: 'Feature',
+            properties: { label: p.label },
             geometry: { type: 'Point', coordinates: p.coords },
           })),
         });

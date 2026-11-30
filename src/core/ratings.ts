@@ -18,6 +18,27 @@ export const REASONS = {
 } as const;
 export type Reason = keyof typeof REASONS;
 
+/**
+ * Sichere Orte (Entscheidung der Projektinhaber·in, Nov. 2026): Ein Ort oder eine Haltestelle kann als sicher
+ * für bestimmte Menschen bewertet werden. Das beschreibt nur, für wen sich der Ort sicher anfühlt –
+ * Goodway fragt nie, wer die bewertende Person ist. Bleibt auf dem Gerät und wird nicht geteilt (toShared).
+ */
+export const SAFE_FOR = {
+  queer: 'queere Menschen',
+  flinta: 'FLINTA*',
+  bipoc: 'BIPoC (Schwarze, Indigene, People of Color)',
+} as const;
+export type SafeFor = keyof typeof SAFE_FOR;
+
+/** Was den Ort sicher macht: nur Sicherheit und andere Menschen vor Ort */
+export const SAFE_HELPS = {
+  staff: 'Personal ist ansprechbar und hilft',
+  awareness: 'Awareness-Team vor Ort',
+  people: 'Es sind immer Menschen da',
+  wait: 'Man kann drinnen warten (z. B. aufs Taxi)',
+} as const;
+export type SafeHelp = keyof typeof SAFE_HELPS;
+
 export type RatingTarget =
   /** Wegstück, identifiziert über die OSM-Knoten an beiden Enden (bleibt bei neuen Daten gleich) */
   | { type: 'edge'; key: string; name: string }
@@ -42,6 +63,10 @@ export interface Rating {
   note: string;
   /** optional: Mapillary-Foto, auf dem bewertet wurde (keine Personendaten) */
   photoId?: string;
+  /** nur Orte und Haltestellen: für wen sich der Ort sicher anfühlt */
+  safeFor?: SafeFor[];
+  /** nur Orte und Haltestellen: was den Ort sicher macht */
+  helps?: SafeHelp[];
   createdAt: string;
 }
 
@@ -135,4 +160,66 @@ export function noteWarning(note: string): string | null {
   if (personWords.test(n))
     return 'Bitte beschreibe den Ort und die Situation (z. B. „dunkle Unterführung, niemand unterwegs“), nicht Menschen oder Gruppen. So bleibt die Karte fair für alle.';
   return null;
+}
+
+/** Ein sicherer Ort aus den eigenen Bewertungen (mehrere Bewertungen derselben Stelle zusammengefasst) */
+export interface SafePlace {
+  name: string;
+  coords: LngLat;
+  safeFor: SafeFor[];
+  helps: SafeHelp[];
+  /** Anzahl der Bewertungen */
+  count: number;
+  /** IDs der zugehörigen Bewertungen */
+  ids: string[];
+}
+
+/** Bewertungen derselben Stelle zählen zusammen, wenn sie so nah beieinander liegen (m) */
+const SAFE_MERGE = 30;
+
+/** Gilt die Bewertung als „sicherer Ort“? Ort oder Haltestelle, mindestens „eher sicher“ und mindestens ein Merkmal. */
+export function isSafePlaceRating(r: Rating): boolean {
+  return r.target.type !== 'edge' && r.score >= 4 && ((r.safeFor?.length ?? 0) > 0 || (r.helps?.length ?? 0) > 0);
+}
+
+/**
+ * Sichere Orte aus den Bewertungen. Eine spätere „unsicher“-Bewertung (1–2) derselben Stelle hebt den Ort auf –
+ * es zählt, wie es zuletzt war.
+ */
+export function safePlaces(ratings: Rating[]): SafePlace[] {
+  const sorted = [...ratings].filter((r) => r.target.type !== 'edge').sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const places: (SafePlace & { revoked: boolean })[] = [];
+  for (const r of sorted) {
+    let p = places.find((x) => distance(x.coords, r.coords) <= SAFE_MERGE);
+    if (r.score <= 2) {
+      if (p) p.revoked = true;
+      continue;
+    }
+    if (!isSafePlaceRating(r)) continue;
+    if (!p) {
+      p = { name: r.target.name, coords: r.coords, safeFor: [], helps: [], count: 0, ids: [], revoked: false };
+      places.push(p);
+    }
+    p.revoked = false;
+    p.name = r.target.name || p.name;
+    for (const f of r.safeFor ?? []) if (!p.safeFor.includes(f)) p.safeFor.push(f);
+    for (const h of r.helps ?? []) if (!p.helps.includes(h)) p.helps.push(h);
+    p.count += 1;
+    p.ids.push(r.id);
+  }
+  return places.filter((p) => !p.revoked).map((p) => ({ name: p.name, coords: p.coords, safeFor: p.safeFor, helps: p.helps, count: p.count, ids: p.ids }));
+}
+
+/** Die nächsten sicheren Orte um einen Punkt (Luftlinie), höchstens `max` Meter entfernt */
+export function nearestSafePlaces(places: SafePlace[], p: LngLat, max = 2000, limit = 3): (SafePlace & { meters: number })[] {
+  return places
+    .map((x) => ({ ...x, meters: distance(x.coords, p) }))
+    .filter((x) => x.meters <= max)
+    .sort((a, b) => a.meters - b.meters)
+    .slice(0, limit);
+}
+
+/** Kurztext für Karte und Liste, z. B. „Sicher für: queere Menschen, FLINTA* · Personal ist ansprechbar und hilft“ */
+export function safePlaceText(p: Pick<SafePlace, 'safeFor' | 'helps'>): string {
+  return [p.safeFor.length ? `Sicher für: ${p.safeFor.map((f) => SAFE_FOR[f]).join(', ')}` : '', p.helps.map((h) => SAFE_HELPS[h]).join(', ')].filter(Boolean).join(' · ');
 }
