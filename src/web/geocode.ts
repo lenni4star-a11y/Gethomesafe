@@ -3,6 +3,7 @@
 
 import type { LngLat, Stop } from '../core/types';
 import { getStops } from './data';
+import { loadVenueRows } from './venues';
 
 export interface Place {
   label: string;
@@ -50,20 +51,11 @@ const VENUE_LABEL: Record<string, string> = {
   hotel: 'Hotel',
   hostel: 'Hostel',
 };
-const venueCache = new Map<string, Promise<[string, number, number, string, string][]>>();
-
 /** Bars, Clubs, Restaurants usw. der Stadt nach Namen suchen (aus den eigenen Daten, ohne Online-Dienst) */
 export async function searchVenues(q: string, city: string): Promise<Place[]> {
   const n = norm(q.trim());
   if (n.length < 2) return [];
-  let p = venueCache.get(city);
-  if (!p) {
-    p = fetch(`${import.meta.env.BASE_URL}data/orte-${city}.json`)
-      .then((r) => (r.ok ? r.json() : []))
-      .catch(() => []);
-    venueCache.set(city, p);
-  }
-  const list = await p;
+  const list = await loadVenueRows(city);
   // Clubs und Bars zuerst, dann Treffer am Wortanfang
   const rank = (kind: string) => (kind === 'nightclub' ? 0 : ['bar', 'pub', 'biergarten'].includes(kind) ? 1 : 2);
   return list

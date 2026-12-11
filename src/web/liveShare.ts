@@ -47,7 +47,7 @@ export async function decrypt(key: string, payload: string): Promise<string> {
   return new TextDecoder().decode(plain);
 }
 
-async function rpc<T>(fn: string, body: Record<string, unknown>): Promise<T> {
+export async function rpc<T>(fn: string, body: Record<string, unknown>): Promise<T> {
   if (!URL_ || !KEY) throw new Error('nicht eingerichtet');
   const res = await fetch(`${URL_}/rest/v1/rpc/${fn}`, {
     method: 'POST',

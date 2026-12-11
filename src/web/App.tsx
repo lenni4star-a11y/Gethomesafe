@@ -26,7 +26,9 @@ import { triggerSilentAlarm } from './silentAlarm';
 import { Onboarding } from './components/Onboarding';
 import { PrivacyPage } from './components/PrivacyPage';
 import { Modal } from './components/Modal';
-import { MapView, type MapHandle } from './components/MapView';
+import { MapView, type MapHandle, type MapHit } from './components/MapView';
+import { VenueSheet } from './components/VenueSheet';
+import { deleteAllShared, findVenue, useVenues, VENUE_SHARING_AVAILABLE, type Venue } from './venues';
 import { PlaceInput } from './components/PlaceInput';
 import { RouteDetails } from './components/RouteDetails';
 import { SettingsPanel } from './components/SettingsPanel';
@@ -267,6 +269,28 @@ export function App() {
     map.current?.setPhotoCoverage(streetMode && mlyToken ? coverageTiles(mlyToken) : null);
   }, [streetMode, mlyToken]);
 
+  // Lokale bewerten: Sicherer Hafen, Warnungen und eigene Bewertungen auf der Karte
+  const venueState = useVenues(cityInfo.id);
+  const [venueOpen, setVenueOpen] = useState<Venue | null>(null);
+  useEffect(() => {
+    map.current?.setVenues(venueState.markers);
+  }, [venueState.markers]);
+
+  /** Wurde ein Lokal angetippt? Bewertetes Lokal, Name der Grundkarte, oder ganz nah herangezoomt das nächste Lokal */
+  const venueAt = useCallback(
+    (p: LngLat, hit?: MapHit): Venue | null => {
+      if (!hit) return null;
+      if (hit.venueKey) {
+        const v = venueState.venueByKey(hit.venueKey);
+        if (v) return v;
+      }
+      if (hit.label) return findVenue(venueState.venues, p, 0, hit.label);
+      if (hit.zoom >= 17) return findVenue(venueState.venues, p, Math.min(hit.radiusMeters, 15));
+      return null;
+    },
+    [venueState],
+  );
+
   useEffect(() => {
     // Fahrdienst und Roller haben keine eigene Route: Karte zeigt dann nur Start und Ziel
     map.current?.showPlan(mode === 'ride' || mode === 'scooter' ? null : plan, selected, planTime);
@@ -294,7 +318,17 @@ export function App() {
   }, []);
 
   const onMapClick = useCallback(
-    (p: LngLat) => {
+    (p: LngLat, hit?: MapHit) => {
+      // Lokal angetippt (ohne Auswahl von Start/Ziel/Zuhause): Lokal ansehen und bewerten
+      if ((!pick || pick === 'rate') && !streetMode) {
+        const v = venueAt(p, hit);
+        if (v) {
+          setPick(null);
+          setSheet('collapsed');
+          setVenueOpen(v);
+          return;
+        }
+      }
       if (!pick) {
         setSheet('collapsed');
         setEscortCompact(true);
@@ -323,7 +357,7 @@ export function App() {
       else setEnd(place);
       setPick(null);
     },
-    [pick, rateAt, streetMode, start, locate],
+    [pick, rateAt, streetMode, start, locate, venueAt],
   );
 
   /** Sofort die sicherste Route nach Hause planen */
@@ -347,9 +381,11 @@ export function App() {
       return;
     }
     if (!window.confirm('Wirklich alle deine Daten auf diesem Gerät löschen? Zuhause, Lieblingsorte, Kontakte, Bewertungen und Einstellungen werden entfernt.')) return;
+    // geteilte Lokal-Bewertungen auch vom Server löschen (solange die Geräte-Kennung noch da ist)
+    await deleteAllShared(venueState.ratings);
     await clearAll();
     window.location.reload();
-  }, [escort.session]);
+  }, [escort.session, venueState.ratings]);
 
   const isFavorite = !!end && favorites.some((f) => f.coords[0] === end.coords[0] && f.coords[1] === end.coords[1]);
 
@@ -874,6 +910,14 @@ export function App() {
           onDelete={(id) => setRatings((rs) => rs.filter((r) => r.id !== id))}
           onFocus={(p) => (setShowRatings(false), map.current?.focus(p))}
           onClose={() => setShowRatings(false)}
+          venueRatings={venueState.ratings.filter((r) => r.city === cityInfo.id)}
+          onOpenVenue={(key) => {
+            const v = venueState.venueByKey(key);
+            if (!v) return;
+            setShowRatings(false);
+            map.current?.focus(v.coords, 17);
+            setVenueOpen(v);
+          }}
         />
       )}
 
@@ -892,6 +936,28 @@ export function App() {
             setRatings((rs) => [...rs, newRating(r)]);
             setDraft(null);
           }}
+        />
+      )}
+
+      {venueOpen && (
+        <VenueSheet
+          key={venueOpen.key}
+          venue={venueOpen}
+          own={venueState.mine.get(venueOpen.key) ?? null}
+          tally={venueState.tallyOf(venueOpen.key)}
+          shareAvailable={VENUE_SHARING_AVAILABLE}
+          shareState={venueState.shareState}
+          onSave={venueState.saveRating}
+          onDelete={() => {
+            void venueState.deleteRating(venueOpen.key);
+            setVenueOpen(null);
+          }}
+          onRoute={() => {
+            setEnd({ label: venueOpen.name, detail: venueOpen.address, coords: venueOpen.coords, kind: 'venue' });
+            if (!start) locate();
+            setVenueOpen(null);
+          }}
+          onClose={() => setVenueOpen(null)}
         />
       )}
 

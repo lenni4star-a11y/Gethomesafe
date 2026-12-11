@@ -3021,3 +3021,60 @@ details.more summary {
   background-position: center;
   border-radius: 50%;
 }
+
+/* Lokale bewerten (VenueSheet) */
+.venue-sub {
+  margin-top: -6px;
+}
+.venue-status {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 0 12px;
+}
+.venue-badge {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  font-weight: 600;
+}
+.venue-badge.haven {
+  background: var(--accent);
+  color: #120f1f;
+}
+.venue-badge.warn {
+  border: 2px solid var(--danger);
+  color: var(--text);
+}
+.venue-own {
+  margin-top: 14px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.venue-own p {
+  margin: 0 0 10px;
+}
+.row-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.venue-h {
+  margin: 18px 0 2px;
+  font-size: 1.05rem;
+}
+.venue-group {
+  border: 0;
+  padding: 0;
+  margin: 10px 0 0;
+}
+.venue-group legend {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.chip.chip-no.active {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #120f1f;
+}

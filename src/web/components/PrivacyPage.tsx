@@ -19,7 +19,7 @@ export function PrivacyPage({ onClose, onDeleteAll }: Props) {
           <li>Einstellungen (z. B. Kartenstil, Begleitmodus)</li>
           <li>Zuhause und Lieblingsorte</li>
           <li>Notfallkontakte (Name und Telefonnummer)</li>
-          <li>Deine Bewertungen</li>
+          <li>Deine Bewertungen (von Wegen und Lokalen; Lokal-Bewertungen kannst du anonym teilen, siehe unten)</li>
           <li>
             Während einer Begleitung: Ziel, geplante Route, PIN (nur als unlesbarer Prüfwert) und <b>nur deine letzte Position</b>. Beim Beenden wird das alles
             gelöscht. Es gibt keinen Verlauf deiner Wege.
@@ -53,6 +53,13 @@ export function PrivacyPage({ onClose, onDeleteAll }: Props) {
             <b>Supabase</b> (Server in Frankfurt, EU) – nur wenn du einen Live-Standort-Link erstellst: Dein Standort wird schon auf deinem Handy verschlüsselt.
             Der Schlüssel steht nur im Link und kommt nie beim Server an – Supabase sieht nur unlesbaren Text. Beim Beenden der Begleitung wird der Eintrag
             gelöscht, spätestens 60 Minuten nach der letzten Aktualisierung verfällt er von selbst. Kein Ziel, kein Zuhause, keine Route, kein Name.
+          </li>
+          <li>
+            <b>Supabase</b> – <b>Lokal-Bewertungen</b>: Die App lädt, wie andere Lokale der Stadt eingeschätzt haben (nur Zahlen je Lokal). Wenn du ein Lokal
+            bewertest und „Anonym mit anderen teilen“ angehakt lässt, gehen nur deine Häkchen an den Server: welches Lokal, freundlich oder nicht freundlich je
+            Gruppe, ausgewählte Gründe und das Datum (ohne Uhrzeit). Nie deine Notiz, dein Name, dein Standort oder eine Uhrzeit. Damit jedes Gerät nur eine
+            Stimme hat, wird eine zufällige Geräte-Kennung mitgeschickt; der Server speichert davon nur einen unlesbaren Prüfwert. „Löschen“ bei einer
+            Bewertung und „Alle meine Daten löschen“ entfernen sie auch vom Server. Nach zwei Jahren wird sie automatisch gelöscht.
           </li>
           <li>
             <b>Uber, Bolt, FreeNow, Lime, Voi</b> – nur wenn du unter „Taxi“ oder „Roller“ auf den Knopf tippst: Die App des Anbieters öffnet sich. An Uber

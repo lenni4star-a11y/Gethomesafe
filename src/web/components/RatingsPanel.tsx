@@ -1,4 +1,5 @@
 import { REASONS, SCORE_LABELS, WEEKDAY_SHORT, type Rating } from '../../core/ratings';
+import { GROUP_ORDER, VENUE_GROUPS, type VenueRating } from '../../core/venues';
 import { Icon } from './Icon';
 import type { LngLat } from '../../core/types';
 import { Modal } from './Modal';
@@ -16,10 +17,13 @@ interface Props {
   onDelete: (id: string) => void;
   onFocus: (p: LngLat) => void;
   onClose: () => void;
+  /** eigene Lokal-Bewertungen (freundlich für LGBTQIA+, BIPoC, FLINTA*) */
+  venueRatings?: VenueRating[];
+  onOpenVenue?: (key: string) => void;
 }
 
 /** Bewertungen: neue abgeben, auf der Karte filtern, eigene verwalten */
-export function RatingsPanel({ ratings, view, onViewChange, timeLabel, visibleCount, onStartRating, onDelete, onFocus, onClose }: Props) {
+export function RatingsPanel({ ratings, view, onViewChange, timeLabel, visibleCount, onStartRating, onDelete, onFocus, onClose, venueRatings = [], onOpenVenue }: Props) {
   const sorted = [...ratings].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return (
     <Modal title="Bewertungen" onClose={onClose}>
@@ -27,6 +31,33 @@ export function RatingsPanel({ ratings, view, onViewChange, timeLabel, visibleCo
         <Icon name="star" size={16} /> Stelle auf der Karte bewerten
       </button>
       <p className="fineprint">Danach auf einen Weg, einen Ort oder eine Haltestelle tippen.</p>
+
+      <section className="settings-section">
+        <h3>Lokale ({venueRatings.length})</h3>
+        <p className="fineprint">
+          Bars, Clubs, Cafés: nah heranzoomen und ein Lokal auf der Karte antippen. Dort kannst du sagen, ob es LGBTQIA+-, BIPoC- und FLINTA*-freundlich ist. Ab zwei
+          Personen mit gleicher Einschätzung erscheint es als „Sicherer Hafen“ (violetter Punkt).
+        </p>
+        {venueRatings.length > 0 && (
+          <ul className="rating-list">
+            {[...venueRatings]
+              .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+              .map((r) => (
+                <li key={r.id}>
+                  <button type="button" className="link-btn" onClick={() => onOpenVenue?.(r.key)}>
+                    {r.name}
+                  </button>
+                  <span className="muted">
+                    {GROUP_ORDER.filter((g) => r.verdicts[g])
+                      .map((g) => `${VENUE_GROUPS[g]}: ${r.verdicts[g] === 'yes' ? 'freundlich' : 'nicht freundlich'}`)
+                      .join(' · ') || 'nur Hinweise'}
+                    {r.shared ? ' · geteilt' : ''}
+                  </span>
+                </li>
+              ))}
+          </ul>
+        )}
+      </section>
 
       <section className="settings-section">
         <h3>Auf der Karte zeigen</h3>

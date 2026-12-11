@@ -12,6 +12,7 @@ import { ICON_FOR, svgIcon } from '../placeIcons';
 import { cityOf, type DataIndex, type LngLat, type Poi } from '../../core/types';
 import { placeKindLabel, placeName } from '../places';
 import { mapStyleUrl, styleUrlFor } from '../mapStyle';
+import type { VenueMarker } from '../venues';
 
 // Freier Kartenstil von OpenFreeMap (kein Account, keine Nutzungsgrenze für faire Nutzung)
 const STYLE_URL = mapStyleUrl();
@@ -34,6 +35,8 @@ export interface MapHandle {
   showPlan(plan: PlanResult | null, selected: Selection, date: Date): void;
   setPoints(start: LngLat | null, end: LngLat | null): void;
   setRatings(points: RatingPoint[]): void;
+  /** bewertete Lokale (Sicherer Hafen, Warnung, eigene) */
+  setVenues(points: VenueMarker[]): void;
   /** Zuhause als neutrales Symbol (ohne Beschriftung), null = ausblenden */
   setHome(p: LngLat | null): void;
   /** Ebene „hier gibt es Straßenfotos“ (Mapillary), null = aus */
@@ -44,11 +47,24 @@ export interface MapHandle {
   focus(p: LngLat, zoom?: number): void;
 }
 
+/** Was beim Antippen unter dem Finger lag */
+export interface MapHit {
+  zoom: number;
+  /** Fingerbreite in Metern (für „welches Lokal ist gemeint“) */
+  radiusMeters: number;
+  /** eigenes, schon bewertetes Lokal */
+  venueKey: string | null;
+  /** Name eines Orts der Grundkarte (z. B. Bar) */
+  label: string | null;
+}
+
+export const VENUE_COLORS = { haven: '#c7b8ff', warn: '#ff5c7a' };
+
 interface Props {
   index: DataIndex | null;
   /** gewählte Stadt: Karte zeigt deren Pilotgebiet */
   city?: string;
-  onMapClick: (p: LngLat) => void;
+  onMapClick: (p: LngLat, hit?: MapHit) => void;
   /** Licht-Ansicht nachts: liefert beleuchtete Wege im Ausschnitt; fehlt sie, ist die Ansicht aus */
   /** Kartenstil „automatisch“: true = dunkel, false = hell; undefined = feste Wahl der Nutzer·in */
   darkMap?: boolean;
@@ -149,7 +165,25 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView({ index, ci
     map.on('click', (e) => {
       // Klicks auf Orts-Symbole nicht als Kartenklick werten
       if ((e.originalEvent.target as HTMLElement)?.closest?.('.place-marker')) return;
-      clickRef.current([e.lngLat.lng, e.lngLat.lat]);
+      // Lokal angetippt? Eigene Lokal-Punkte und Namen der Grundkarte in einem kleinen Kasten um den Finger
+      const r = 14;
+      const box: [maplibregl.PointLike, maplibregl.PointLike] = [
+        [e.point.x - r, e.point.y - r],
+        [e.point.x + r, e.point.y + r],
+      ];
+      let venueKey: string | null = null;
+      let label: string | null = null;
+      try {
+        const own = map.getLayer('venues') ? map.queryRenderedFeatures(box, { layers: ['venues'] }) : [];
+        venueKey = own.length ? String(own[0].properties.key) : null;
+        const poi = map.queryRenderedFeatures(box).find((f) => f.sourceLayer === 'poi' && f.properties?.name);
+        label = poi ? String(poi.properties.name) : null;
+      } catch {
+        /* Karte noch nicht fertig */
+      }
+      const lat = e.lngLat.lat;
+      const metersPerPixel = (40075016.686 * Math.cos((lat * Math.PI) / 180)) / (512 * 2 ** map.getZoom());
+      clickRef.current([e.lngLat.lng, lat], { zoom: map.getZoom(), radiusMeters: r * metersPerPixel, venueKey, label });
     });
 
     // für automatische Testfotos (?kartentest): Karte von außen steuerbar
@@ -375,6 +409,36 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView({ index, ci
           if (!f) return;
           new maplibregl.Popup({ closeButton: false }).setLngLat(e.lngLat).setText(String(f.properties.label)).addTo(map);
         });
+
+        // Bewertete Lokale: Sicherer Hafen (Akzentfarbe), Warnung (rot umrandet), eigene Bewertung (Ring)
+        const font = (styleLayers.find((l) => l.type === 'symbol' && (l.layout as Record<string, unknown> | undefined)?.['text-font'])?.layout as Record<string, unknown> | undefined)?.['text-font'] ?? ['Noto Sans Regular'];
+        map.addSource('venues', { type: 'geojson', data: empty });
+        map.addLayer({
+          id: 'venues',
+          type: 'circle',
+          source: 'venues',
+          paint: {
+            'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, ['match', ['get', 'status'], 'mine', 3, 4], 16, ['match', ['get', 'status'], 'mine', 7, 9]],
+            'circle-color': ['match', ['get', 'status'], 'haven', VENUE_COLORS.haven, 'warn', '#2a2633', 'rgba(0,0,0,0)'],
+            'circle-stroke-color': ['match', ['get', 'status'], 'haven', '#15131f', 'warn', VENUE_COLORS.warn, VENUE_COLORS.haven],
+            'circle-stroke-width': ['match', ['get', 'status'], 'haven', 2, 3],
+          },
+        });
+        map.addLayer({
+          id: 'venues-label',
+          type: 'symbol',
+          source: 'venues',
+          minzoom: 15,
+          layout: {
+            'text-field': ['get', 'name'],
+            'text-font': font as string[],
+            'text-size': 12,
+            'text-offset': [0, 1.3],
+            'text-anchor': 'top',
+            'text-optional': true,
+          },
+          paint: { 'text-color': VENUE_COLORS.haven, 'text-halo-color': '#15131f', 'text-halo-width': 1.5 },
+        });
         resolve();
       });
     });
@@ -523,6 +587,19 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView({ index, ci
           features: points.map((p) => ({
             type: 'Feature',
             properties: { score: p.score, label: p.label },
+            geometry: { type: 'Point', coordinates: p.coords },
+          })),
+        });
+      });
+    },
+
+    setVenues(points) {
+      ready.current?.then(() => {
+        (mapRef.current!.getSource('venues') as GeoJSONSource | undefined)?.setData({
+          type: 'FeatureCollection',
+          features: points.map((p) => ({
+            type: 'Feature',
+            properties: { key: p.key, name: p.name, status: p.status },
             geometry: { type: 'Point', coordinates: p.coords },
           })),
         });
