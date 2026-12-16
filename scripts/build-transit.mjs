@@ -21,6 +21,18 @@ const OUT = path.join(ROOT, 'public', 'data');
 const REFRESH = process.argv.includes('--refresh');
 const log = (...a) => console.log('[öffis]', ...a);
 
+/**
+ * Schweizer Fahrplanjahr: Es wechselt am Sonntag nach dem zweiten Samstag im Dezember
+ * (z. B. 13.12.2026 → ab dann gilt „Fahrplan 2027“). So muss das Jahr nicht jedes Jahr von Hand geändert werden.
+ */
+export function swissTimetableYear(now = new Date()) {
+  const y = now.getUTCFullYear();
+  if (now.getUTCMonth() !== 11) return y;
+  const dow = new Date(Date.UTC(y, 11, 1)).getUTCDay();
+  const change = 1 + ((6 - dow + 7) % 7) + 7 + 1; // erster Samstag + 7 Tage + 1 Tag
+  return now.getUTCDate() >= change ? y + 1 : y;
+}
+
 // Je Stadt: GTFS-Quelle, Datei, Leuchten (für „Haltestelle beleuchtet“), feste Feiertage (MMTT) zum Meiden der Beispieltage
 const FEEDS = {
   wien: {
@@ -43,7 +55,8 @@ const FEEDS = {
   },
   zuerich: {
     // Fahrplan der ganzen Schweiz (opentransportdata.swiss / SKI+); wird auf Zürich zugeschnitten. Ersatz: Kopie bei der Mobility Database
-    url: 'https://data.opentransportdata.swiss/dataset/timetable-2026-gtfs2020/permalink',
+    // Das Jahr in der Adresse wechselt von selbst mit dem Fahrplanwechsel (swissTimetableYear)
+    url: `https://data.opentransportdata.swiss/dataset/timetable-${swissTimetableYear()}-gtfs2020/permalink`,
     fallback: 'https://files.mobilitydatabase.org/mdb-2898/latest.zip',
     dir: 'gtfs-zuerich',
     out: 'transit-zuerich.json',

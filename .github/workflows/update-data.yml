@@ -1,10 +1,18 @@
 # Baut die Kartendaten neu (OSM, Stadt Wien, auf Mapillary-Fotos erkannte Laternen) und lädt sie hoch.
-# Start: GitHub → Actions → „Kartendaten aktualisieren“ → Run workflow.
+# Läuft automatisch am 1. und 15. jedes Monats (der 15. fängt den Fahrplanwechsel Mitte Dezember ab),
+# oder per Hand: GitHub → Actions → „Kartendaten aktualisieren“ → Run workflow.
 # Danach wird „App veröffentlichen“ automatisch angestoßen.
+# Ist danach noch ein Öffi-Fahrplan abgelaufen, endet der Ablauf rot (GitHub schickt eine Mail).
 name: Kartendaten aktualisieren
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '37 2 1,15 * *'
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -40,3 +48,5 @@ jobs:
           gh workflow run pages.yml --ref main
         env:
           GH_TOKEN: ${{ github.token }}
+      - name: Fahrpläne noch gültig?
+        run: node scripts/check-transit.mjs
