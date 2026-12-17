@@ -171,8 +171,8 @@ export function App() {
       const here = dStart ?? dEnd;
       const listCity = here ? cityOf(here) : cityInfo.id;
       setMessage(
-        `${outside.map((p) => (p === start ? 'Der Start' : 'Das Ziel')).join(' und ')} liegt außerhalb des Pilotgebiets. ` +
-          `Im Moment gibt es Daten für ${cities.find((c) => c.id === listCity)?.name ?? 'Wien'}: ${planner.index.bezirke.filter((b) => !b.transit && cityOf(b) === listCity).map((b) => b.name).join(', ')}.`,
+        `${outside.map((p) => (p === start ? 'Der Start' : 'Das Ziel')).join(' und ')} liegt außerhalb von ${cities.find((c) => c.id === listCity)?.name ?? 'Wien'}. ` +
+          `Goodway gibt es im Moment für ${cities.map((c) => c.name).join(', ')}, jeweils innerhalb der Stadtgrenze.`,
       );
       return;
     }
