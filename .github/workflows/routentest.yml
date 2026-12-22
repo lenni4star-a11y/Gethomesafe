@@ -1,0 +1,48 @@
+# Routentest: viele zufällige Wege in allen Städten berechnen und mit OSRM (freier Fußgänger-Routenplaner
+# der FOSSGIS, OpenStreetMap) vergleichen. Von Hand, am 3. jedes Monats und bei Änderungen an der Routenberechnung.
+# Ergebnis: Zusammenfassung im Ablauf und Bericht im Zweig „routentest-ergebnisse“ (routentest/bericht.md).
+name: Routentest
+on:
+  workflow_dispatch:
+    inputs:
+      anzahl:
+        description: 'Wege je Stadt'
+        default: '25'
+  schedule:
+    - cron: '17 4 3 * *'
+  pull_request:
+    paths:
+      - 'src/core/routing.ts'
+      - 'src/core/graph.ts'
+      - 'src/core/planner.ts'
+      - 'scripts/routentest.mjs'
+      - '.github/workflows/routentest.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Routen berechnen und vergleichen
+        run: node --max-old-space-size=6000 --experimental-transform-types --no-warnings --import ./scripts/ts-register.mjs scripts/routentest.mjs ${{ github.event.inputs.anzahl || (github.event_name == 'pull_request' && '10') || '25' }}
+      - name: Zusammenfassung
+        if: always()
+        run: cat routentest/bericht.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Bericht in den Zweig routentest-ergebnisse legen
+        if: always() && github.event_name != 'pull_request'
+        run: |
+          cd routentest
+          git init -q
+          git checkout -q -b routentest-ergebnisse
+          git add .
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Routentest ${GITHUB_SHA}"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" routentest-ergebnisse
