@@ -1,8 +1,11 @@
 {
   "version": 1,
-  "updated": "2026-11-17",
+  "updated": "2026-12-22",
   "hinweis": "Von Hand gepflegt. Nur amtliche Zonen (Verordnung/Stadt) und konkrete Vorfälle aus seriösen Medien- oder Polizeiberichten, jeweils mit Quelle. Nur Ort und Situation beschreiben, nie Gruppen von Menschen. Vorfälle verlieren nach einem halben Jahr an Gewicht und zählen nach zwei Jahren nicht mehr.",
   "zones": [
+    { "id": "wien-wvz-praterstern", "kind": "waffenverbot", "name": "Praterstern", "at": [16.3913, 48.2186], "r": 260, "from": "2026-12-07", "until": "2027-03-06", "source": "Landespolizeidirektion Wien, Verordnung Waffenverbotszone Praterstern (Verlängerung laut Bericht vom 7.12.2026)", "url": "https://www.heute.at/s/waffenverbot-am-praterstern-so-greift-polizei-durch-120292998" },
+    { "id": "wien-wvz-yppenplatz", "kind": "waffenverbot", "name": "Yppenplatz und Umgebung", "at": [16.3361, 48.2131], "r": 200, "from": "2026-11-06", "until": "2027-02-06", "source": "Landespolizeidirektion Wien, Verordnung Waffenverbotszone Yppenplatz (Verlängerung laut Bericht vom 3.11.2026)", "url": "https://www.meinbezirk.at/ottakring/c-lokales/waffenverbotszone-am-yppenplatz-wird-bis-2027-verlaengert_a8990718" },
+    { "id": "wien-wvz-innerfavoriten", "kind": "waffenverbot", "name": "Innerfavoriten (Reumannplatz)", "at": [16.3779, 48.1747], "r": 260, "from": "2026-07-09", "until": "2026-10-09", "source": "Landespolizeidirektion Wien, Verordnung Waffenverbotszone-Innerfavoriten (Verlängerung nach 9.10.2026 nicht gefunden, Stand 22.12.2026)", "url": "https://www.polizei.gv.at/lpd_docs/4489.pdf" },
     { "id": "wien-schutz-fritz-imhoff-park", "kind": "schutzzone", "name": "Fritz-Imhoff-Park / U6 Gumpendorfer Straße", "at": [16.3392, 48.1905], "r": 200, "from": "2026-11-08", "until": "2027-05-07", "source": "Landespolizeidirektion Wien, Verordnung vom 04.11.2026", "url": "https://www.polizei.gv.at/lpd_docs/4652.pdf" },
     { "id": "wien-schutz-yppenplatz", "kind": "schutzzone", "name": "Yppenplatz", "at": [16.3361, 48.2131], "r": 150, "from": "2026-08-03", "until": "2027-02-03", "source": "Landespolizeidirektion Wien, Verordnung", "url": "https://www.polizei.gv.at/lpd_docs/4497.pdf" },
     { "id": "wien-alkohol-westbahnhof", "kind": "alkoholverbot", "name": "Westbahnhof", "at": [16.3385, 48.1968], "r": 250, "from": "2026-05-08", "source": "wien.ORF.at, 11.08.2026", "url": "https://wien.orf.at/stories/3366583/" },
