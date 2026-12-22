@@ -27,8 +27,9 @@ export function edgeSeconds(e: Edge): number {
 
 /** Klassischer A*-Algorithmus mit binärem Heap */
 export function findRoute(graph: Graph, from: LngLat, to: LngLat, mode: RouteMode, ctx: SafetyContext): RawRoute | null {
-  const start = graph.nearestNode(from);
-  const goal = graph.nearestNode(to);
+  // erst im Umkreis von 400 m, sonst weiter hinaus (z. B. Punkt mitten im Wald oder auf einem Feld)
+  const start = graph.nearestNode(from) ?? graph.nearestNode(from, 1500);
+  const goal = graph.nearestNode(to) ?? graph.nearestNode(to, 1500);
   if (start === null || goal === null) return null;
 
   const n = graph.coords.length;

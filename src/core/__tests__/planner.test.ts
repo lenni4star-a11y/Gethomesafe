@@ -28,6 +28,22 @@ describe('Planner (echte Daten)', () => {
   });
 });
 
+describe('Planner: schwierige Start- und Zielpunkte (Routentest Dez. 2026)', () => {
+  const day = new Date('2026-12-19T12:00:00+01:00');
+
+  it('Ziel mehr als 400 m vom nächsten Weg entfernt (Wald): findet trotzdem einen Weg', async () => {
+    const planner = await Planner.create(load);
+    const res = await planner.plan([8.506227, 50.090943], [8.536938, 50.082391], day, { transit: false });
+    expect(res).not.toBeNull();
+  });
+
+  it('Ziel im Wald in Köln-Rodenkirchen: findet trotzdem einen Weg', async () => {
+    const planner = await Planner.create(load);
+    const res = await planner.plan([6.93202, 50.867976], [6.958791, 50.842798], day, { transit: false });
+    expect(res).not.toBeNull();
+  });
+});
+
 describe('Sicherheitswert mit Öffis', () => {
   const base = { walkScore: 5, walkMin: 10, waitMin: 2, darkStops: 0, dark: true };
 

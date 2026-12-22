@@ -86,8 +86,10 @@ export class Graph {
     const cy = Math.floor(p[1] / CELL);
     let best: number | null = null;
     let bestD = maxMeters;
-    for (let dx = -2; dx <= 2; dx++)
-      for (let dy = -2; dy <= 2; dy++) {
+    // so viele Rasterzellen absuchen, dass der ganze Umkreis abgedeckt ist (Zellen sind in Ost-West-Richtung schmaler)
+    const r = Math.max(2, Math.ceil(maxMeters / (CELL * 111320 * Math.cos((p[1] * Math.PI) / 180))));
+    for (let dx = -r; dx <= r; dx++)
+      for (let dy = -r; dy <= r; dy++) {
         const cell = this.grid.get(`${cx + dx}:${cy + dy}`);
         if (!cell) continue;
         for (const n of cell) {

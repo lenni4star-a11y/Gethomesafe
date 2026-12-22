@@ -3,9 +3,9 @@
 // ihre eigene Art verwenden können (fetch, Datei aus dem App-Paket, …).
 
 import { summarize, type RouteSummary } from './analysis';
-import { bboxAround, bboxIntersects, pointInRing } from './geo';
+import { bboxAround, bboxIntersects, distance, pointInRing } from './geo';
 import { Graph } from './graph';
-import { findRoute } from './routing';
+import { findRoute, type RawRoute } from './routing';
 import { formatClock, lineColor, MODE_LABEL, TransitNetwork, type RideLeg, type TransitData } from './transit';
 import { ratingLookup, timeFilterFor, type Rating } from './ratings';
 import { createContext, type ContextOptions } from './safety';
@@ -116,7 +116,15 @@ export class Planner {
     const zoneFile = await this.zones();
     const zones = zoneFile?.zones.length ? new ZoneLookup(zoneFile.zones, date) : undefined;
     const ctx = createContext(date, isDark(date, from[1], from[0]), { ...opts, rating, activeWorks, zones });
-    const fast = findRoute(this.graph, from, to, 'fastest', ctx);
+    let fast = findRoute(this.graph, from, to, 'fastest', ctx);
+    // Kein Weg oder auffällig großer Umweg: Meist fehlt die kürzere Verbindung (z. B. die nächste Brücke),
+    // weil nur die Bezirke direkt um Start und Ziel geladen sind. Dann größeren Umkreis laden und neu rechnen.
+    const air = distance(from, to);
+    if (!fast || routeLength(fast) > 1.8 * air + 400) {
+      const before = this.graph.coords.length;
+      await this.ensureDistricts([from, to], Math.max(3000, air));
+      if (this.graph.coords.length > before) fast = findRoute(this.graph, from, to, 'fastest', ctx);
+    }
     const safe = findRoute(this.graph, from, to, 'safest', ctx);
     if (!fast || !safe) return null;
     const same = fast.steps.length === safe.steps.length && fast.steps.every((s, i) => s.edge.id === safe.steps[i].edge.id);
@@ -250,4 +258,9 @@ export function isActive(from: string | null, to: string | null, date: Date): bo
   const pad = (n: number) => String(n).padStart(2, '0');
   const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
   return (!from || from <= day) && (!to || day <= to);
+}
+
+/** Länge einer berechneten Route in Metern */
+function routeLength(r: RawRoute): number {
+  return r.steps.reduce((s, st) => s + st.edge.length, 0);
 }
