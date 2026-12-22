@@ -29,8 +29,20 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Letzte Fassung Kriminalitätsatlas Berlin holen (falls der Download scheitert)
+        uses: actions/cache/restore@v4
+        with:
+          path: data-raw/berlin-krimi.json
+          key: berlin-krimi-${{ github.run_id }}
+          restore-keys: berlin-krimi-
       - name: Kriminalitätsatlas Berlin vorbereiten
         run: (pip install -q openpyxl || pip install -q --break-system-packages openpyxl) && python3 scripts/krimi-berlin.py
+      - name: Kriminalitätsatlas Berlin für das nächste Mal merken
+        if: hashFiles('data-raw/berlin-krimi.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: data-raw/berlin-krimi.json
+          key: berlin-krimi-${{ github.run_id }}
       - run: npm run data
         env:
           NODE_OPTIONS: --max-old-space-size=12000

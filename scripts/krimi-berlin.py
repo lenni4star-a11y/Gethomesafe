@@ -6,15 +6,33 @@ Nur Delikte, die auf dem Heimweg zählen: Straßenraub/Handtaschenraub und gefä
 Körperverletzung, als Fallzahlen des letzten Jahres je Bezirksregion (LOR-Schlüssel).
 Die Dichte (Fälle pro km²) rechnet build-data.mjs mit den Grenzen der Bezirksregionen aus.
 Läuft im Ablauf „Kartendaten aktualisieren“ vor npm run data (braucht openpyxl).
+berlin.de lehnt Anfragen ohne Browser-Kennung ab (403, Dez. 2026) → eigener User-Agent.
+Klappt der Download trotzdem nicht, bleibt die letzte Fassung (aus dem Cache des Ablaufs) erhalten,
+damit der Rest der Kartendaten (z. B. Fahrpläne) trotzdem neu gebaut wird.
 """
-import json, os, re, sys, urllib.request
+import json, os, re, sys, time, urllib.request
 import openpyxl
 
 URL = 'https://www.berlin.de/polizei/_assets/dienststellen/lka/fallzahlen_hz-2016-2025.xlsx'
 OUT = os.path.join(os.path.dirname(__file__), '..', 'data-raw', 'berlin-krimi.json')
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 path = os.path.join(os.path.dirname(OUT), 'berlin-krimi.xlsx')
-urllib.request.urlretrieve(URL, path)
+UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 Goodway-Datenbau (+https://goodwayapp.com)'
+for attempt in range(3):
+    try:
+        req = urllib.request.Request(URL, headers={'User-Agent': UA, 'Accept': '*/*'})
+        with urllib.request.urlopen(req, timeout=60) as r, open(path, 'wb') as f:
+            f.write(r.read())
+        break
+    except Exception as e:
+        print(f'Download Kriminalitätsatlas fehlgeschlagen ({e}), Versuch {attempt + 1}/3')
+        time.sleep(10)
+else:
+    if os.path.exists(OUT):
+        print(f'::warning::Kriminalitätsatlas Berlin nicht ladbar – verwende letzte Fassung ({OUT}).')
+    else:
+        print('::warning::Kriminalitätsatlas Berlin nicht ladbar und keine frühere Fassung – Berlin diesmal ohne Kriminalitätsatlas.')
+    sys.exit(0)
 wb = openpyxl.load_workbook(path, read_only=True)
 sheet = sorted(n for n in wb.sheetnames if n.startswith('Fallzahlen_'))[-1]
 ws = wb[sheet]
