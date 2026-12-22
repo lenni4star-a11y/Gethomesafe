@@ -33,13 +33,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function osrm(a, b) {
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const res = await fetch(`${OSRM}/${a[0]},${a[1]};${b[0]},${b[1]}?overview=false`, {
+      const res = await fetch(`${OSRM}/${a[0]},${a[1]};${b[0]},${b[1]}?overview=false&steps=true`, {
         headers: { 'User-Agent': 'Goodway-Routentest/1.0 (+https://goodwayapp.com)' },
       });
       if (res.ok) {
         const j = await res.json();
-        if (j.code === 'Ok' && j.routes?.[0]) return j.routes[0].distance;
-        return null;
+        const route = j.code === 'Ok' ? j.routes?.[0] : null;
+        if (!route) return null;
+        // Fähren kennt Goodway nicht (fahren nachts meist auch nicht) → solche Vergleiche gesondert zählen
+        const ferry = route.legs.some((l) => l.steps?.some((st) => st.mode === 'ferry'));
+        return { distance: route.distance, ferry };
       }
     } catch {
       /* nochmal versuchen */
@@ -87,11 +90,12 @@ for (const city of cities) {
       night: night ? Math.round(night.safest.length) : null,
       nightScore: night?.safest.score ?? null,
       transit: night?.transit ? true : false,
-      osrm: ref == null ? ref : Math.round(ref),
+      osrm: ref == null ? ref : Math.round(ref.distance),
+      ferry: ref?.ferry ?? false,
       ms: Math.round(ms),
     });
   }
-  const cmp = rows.filter((r) => r.day && r.osrm);
+  const cmp = rows.filter((r) => r.day && r.osrm && !r.ferry);
   const ratios = cmp.map((r) => r.day / r.osrm);
   const longer = cmp.filter((r) => r.day > r.osrm * 1.25 + 150);
   const shorter = cmp.filter((r) => r.day < r.osrm * 0.8 - 150);
@@ -101,6 +105,7 @@ for (const city of cities) {
     dayFound: rows.filter((r) => r.day).length,
     nightFound: rows.filter((r) => r.night).length,
     osrmReached: rows.filter((r) => r.osrm !== undefined).length,
+    ferry: rows.filter((r) => r.ferry).length,
     ratioMedian: med(ratios),
     longer: longer.length,
     shorter: shorter.length,
@@ -120,12 +125,12 @@ const lines = [
   '',
   `${N} zufällige Wege je Stadt (500 m bis 4 km Luftlinie). Vergleich: schnellster Fußweg tagsüber gegen OSRM (Fußgänger, OpenStreetMap). Nachts (Sa 2:30) zählt der sicherste Weg.`,
   '',
-  '| Stadt | Weg tags | Weg nachts | Länge im Vergleich zu OSRM (Median) | viel länger | viel kürzer | nachts länger als tags (Median) | Öffis nachts | Rechenzeit |',
-  '|---|---|---|---|---|---|---|---|---|',
-  ...md.map(({ sum: s }) => `| ${s.city} | ${s.dayFound}/${s.n} | ${s.nightFound}/${s.n} | ${pct(s.ratioMedian)} | ${s.longer} | ${s.shorter} | ${pct(s.nightDetourMedian)} | ${s.transit}/${s.n} | ${s.msMedian} ms |`),
+  '| Stadt | Weg tags | Weg nachts | Länge im Vergleich zu OSRM (Median) | viel länger | viel kürzer | nachts länger als tags (Median) | Öffis nachts | OSRM mit Fähre | Rechenzeit |',
+  '|---|---|---|---|---|---|---|---|---|---|',
+  ...md.map(({ sum: s }) => `| ${s.city} | ${s.dayFound}/${s.n} | ${s.nightFound}/${s.n} | ${pct(s.ratioMedian)} | ${s.longer} | ${s.shorter} | ${pct(s.nightDetourMedian)} | ${s.transit}/${s.n} | ${s.ferry} | ${s.msMedian} ms |`),
   '',
   ...(md.some(({ sum: s }) => s.osrmReached < s.n) ? [`Hinweis: OSRM war nicht bei allen Wegen erreichbar (${md.map(({ sum: s }) => `${s.city} ${s.osrmReached}/${s.n}`).join(', ')}).`, ''] : []),
-  '„viel länger“: unser Weg mehr als 25 % (und 150 m) länger als bei OSRM – uns fehlt vermutlich eine Verbindung. „viel kürzer“: unser Weg mehr als 20 % kürzer – wir benutzen evtl. einen Weg, den es so nicht gibt. Die Links öffnen den Vergleichsweg auf openstreetmap.org.',
+  '„viel länger“: unser Weg mehr als 25 % (und 150 m) länger als bei OSRM – uns fehlt vermutlich eine Verbindung. „viel kürzer“: unser Weg mehr als 20 % kürzer – wir benutzen evtl. einen Weg, den es so nicht gibt. Wege, bei denen OSRM eine Fähre nimmt, zählen nicht mit (Goodway kennt keine Fähren, nachts fahren sie meist nicht). Die Links öffnen den Vergleichsweg auf openstreetmap.org.',
   '',
 ];
 for (const { sum, longer, shorter, noRoute } of md) {
