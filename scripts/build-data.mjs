@@ -214,15 +214,11 @@ async function zuerichCrime() {
   }
 }
 
-// Wien: Es gibt keine offenen Kriminalitätsdaten nach Grätzl oder Bezirk. Amtlich festgelegt sind die Waffenverbotszonen
-// der Landespolizeidirektion (befristet, mehrmals verlängert): Praterstern, Reumannplatz, Yppenplatz – als ungefähre Kreise, Stufe 3.
-const WIEN_WVZ = [
-  { name: 'Praterstern', at: [16.3913, 48.2186], r: 260 },
-  { name: 'Reumannplatz', at: [16.3779, 48.1747], r: 260 },
-  { name: 'Yppenplatz', at: [16.3361, 48.2131], r: 200 },
-];
+// Wien: Es gibt keine offenen Kriminalitätsdaten nach Grätzl oder Bezirk. Die Waffenverbotszonen der Landespolizeidirektion
+// (Praterstern, Yppenplatz, Innerfavoriten) sind befristet und stehen seit Dez. 2026 mit Gültigkeit in public/data/zonen.json
+// (laufen dort von selbst ab, zur Laufzeit eingerechnet). Im Kantenfeld bleibt Wien deshalb ohne Abzug.
 function wienCrime() {
-  return (pt) => (WIEN_WVZ.some((z) => dist(pt, z.at) <= z.r) ? 3 : 0);
+  return () => 0;
 }
 
 // Amtlich festgelegte Waffenverbotszonen (ungefähre Kreise, Stufe 3), Stand November 2026:
