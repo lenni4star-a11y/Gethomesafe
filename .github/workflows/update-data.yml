@@ -40,7 +40,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/data
+          git add public/data config/berlin-krimi.json 2>/dev/null || git add public/data
           git diff --cached --quiet && echo "Keine Änderungen" && exit 0
           git commit -m "Kartendaten aktualisiert"
           git push
