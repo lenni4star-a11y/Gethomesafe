@@ -25,13 +25,27 @@ export function edgeSeconds(e: Edge): number {
   return e.length / (e.kind === WayKind.Steps ? WALK_SPEED * 0.6 : WALK_SPEED);
 }
 
-/** Klassischer A*-Algorithmus mit binärem Heap */
+/** Weg zwischen zwei Punkten; zugesperrte Parks werden nie benutzt */
 export function findRoute(graph: Graph, from: LngLat, to: LngLat, mode: RouteMode, ctx: SafetyContext): RawRoute | null {
   // erst im Umkreis von 400 m, sonst weiter hinaus (z. B. Punkt mitten im Wald oder auf einem Feld)
   const start = graph.nearestNode(from) ?? graph.nearestNode(from, 1500);
   const goal = graph.nearestNode(to) ?? graph.nearestNode(to, 1500);
   if (start === null || goal === null) return null;
+  const route = search(graph, from, to, start, goal, mode, ctx);
+  if (route) return route;
 
+  // Kein Weg: Oft liegt der nächste Punkt in einem zugesperrten Park (z. B. nachts im Belvedere).
+  // Dann vom nächsten Punkt aus rechnen, der zu dieser Zeit wirklich ans Wegenetz angeschlossen ist.
+  const closed = (e: Edge) => !!e.parkHours && parkClosed(e, ctx.date);
+  const sizes = graph.components(closed);
+  const start2 = graph.nearestNode(from, 1500, sizes);
+  const goal2 = graph.nearestNode(to, 1500, sizes);
+  if (start2 === null || goal2 === null || (start2 === start && goal2 === goal)) return null;
+  return search(graph, from, to, start2, goal2, mode, ctx);
+}
+
+/** Klassischer A*-Algorithmus mit binärem Heap */
+function search(graph: Graph, from: LngLat, to: LngLat, start: number, goal: number, mode: RouteMode, ctx: SafetyContext): RawRoute | null {
   const n = graph.coords.length;
   const gScore = new Float64Array(n).fill(Infinity);
   const cameBy = new Int32Array(n).fill(-1);

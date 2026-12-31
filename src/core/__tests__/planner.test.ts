@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { Planner, recommendTransit, transitScore } from '../planner';
+import { parkClosed } from '../safety';
 
 const load = async <T,>(file: string): Promise<T> => JSON.parse(readFileSync(`public/data/${file}`, 'utf8')) as T;
 
@@ -41,6 +42,16 @@ describe('Planner: schwierige Start- und Zielpunkte (Routentest Dez. 2026)', () 
     const planner = await Planner.create(load);
     const res = await planner.plan([6.93202, 50.867976], [6.958791, 50.842798], day, { transit: false });
     expect(res).not.toBeNull();
+  });
+
+  it('Start neben einem nachts zugesperrten Park (Wien, Belvedere): findet einen Weg ohne den Park', async () => {
+    const planner = await Planner.create(load);
+    const night = new Date('2026-12-19T02:30:00+01:00');
+    const res = await planner.plan([16.376044, 48.193596], [16.346922, 48.206231], night, { transit: false });
+    expect(res).not.toBeNull();
+    const closed = planner.graph.edges.filter((e) => e.parkHours && parkClosed(e, night));
+    expect(closed.length).toBeGreaterThan(0);
+    expect(res!.safest.length).toBeLessThan(4500);
   });
 });
 
