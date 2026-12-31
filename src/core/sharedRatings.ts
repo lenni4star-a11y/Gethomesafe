@@ -33,6 +33,7 @@ export const SHARING_RULES = {
 
 export function toShared(r: Rating, device: string): SharedRating | null {
   if (r.target.type === 'place') return null; // freie Orte nicht teilen (zu genau, wenig nützlich)
+  // „Sicher für …“ und „was hilft“ (sichere Orte) werden bewusst nicht geteilt
   return { device, targetKey: `${r.target.type}:${r.target.key}`, score: r.score, weekday: r.weekday, hour: r.hour, reasons: r.reasons, createdAt: r.createdAt };
 }
 

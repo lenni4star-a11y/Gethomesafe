@@ -19,7 +19,7 @@ export function PrivacyPage({ onClose, onDeleteAll }: Props) {
           <li>Einstellungen (z. B. Kartenstil, Begleitmodus)</li>
           <li>Zuhause und Lieblingsorte</li>
           <li>Notfallkontakte (Name und Telefonnummer)</li>
-          <li>Deine Bewertungen</li>
+          <li>Deine Bewertungen, auch deine sicheren Orte und für wen sie sich sicher anfühlen</li>
           <li>
             Während einer Begleitung: Ziel, geplante Route, PIN (nur als unlesbarer Prüfwert) und <b>nur deine letzte Position</b>. Beim Beenden wird das alles
             gelöscht. Es gibt keinen Verlauf deiner Wege.

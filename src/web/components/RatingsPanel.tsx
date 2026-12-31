@@ -1,4 +1,4 @@
-import { REASONS, SCORE_LABELS, WEEKDAY_SHORT, type Rating } from '../../core/ratings';
+import { isSafePlaceRating, REASONS, safePlaceText, SCORE_LABELS, WEEKDAY_SHORT, type Rating } from '../../core/ratings';
 import { Icon } from './Icon';
 import type { LngLat } from '../../core/types';
 import { Modal } from './Modal';
@@ -67,6 +67,7 @@ export function RatingsPanel({ ratings, view, onViewChange, timeLabel, visibleCo
                   {r.note ? ` · „${r.note}“` : ''}
                 </span>
               )}
+              {isSafePlaceRating(r) && <span className="muted">Sicherer Ort · {safePlaceText({ safeFor: r.safeFor ?? [], helps: r.helps ?? [] })}</span>}
               <button type="button" className="link-btn" onClick={() => window.confirm('Diese Bewertung löschen?') && onDelete(r.id)}>
                 Löschen
               </button>
