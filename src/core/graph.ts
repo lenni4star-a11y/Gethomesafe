@@ -80,8 +80,7 @@ export class Graph {
    * Nächster Netzknoten. Kleine, abgeschnittene Wegstücke (z. B. Bahnsteige, Innenhöfe)
    * werden übersprungen, damit die Route immer ans Hauptnetz anschließt.
    */
-  nearestNode(p: LngLat, maxMeters = 400): number | null {
-    const sizes = this.components();
+  nearestNode(p: LngLat, maxMeters = 400, sizes = this.components()): number | null {
     const cx = Math.floor(p[0] / CELL);
     const cy = Math.floor(p[1] / CELL);
     let best: number | null = null;
@@ -151,8 +150,9 @@ export class Graph {
     return best;
   }
 
-  private components(): Int32Array {
-    if (this.componentSize) return this.componentSize;
+  /** Größe des zusammenhängenden Teilnetzes je Knoten; mit `closed` ohne die gerade gesperrten Wege */
+  components(closed?: (e: Edge) => boolean): Int32Array {
+    if (!closed && this.componentSize) return this.componentSize;
     const n = this.coords.length;
     const comp = new Int32Array(n).fill(-1);
     const sizes: number[] = [];
@@ -166,6 +166,7 @@ export class Graph {
         const cur = stack.pop()!;
         count++;
         for (const eid of this.adjacency[cur]) {
+          if (closed?.(this.edges[eid])) continue;
           const o = this.other(this.edges[eid], cur);
           if (comp[o] === -1) {
             comp[o] = id;
@@ -175,8 +176,9 @@ export class Graph {
       }
       sizes.push(count);
     }
-    this.componentSize = Int32Array.from(comp, (c) => sizes[c]);
-    return this.componentSize;
+    const result = Int32Array.from(comp, (c) => sizes[c]);
+    if (!closed) this.componentSize = result;
+    return result;
   }
 
   other(edge: Edge, node: number): number {
