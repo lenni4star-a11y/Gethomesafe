@@ -361,14 +361,29 @@ const WFS = 'https://data.wien.gv.at/daten/geo?service=WFS&request=GetFeature&ve
 
 const log = (...a) => console.log('[data]', ...a);
 
-async function download(url, file) {
+/** Lädt eine Datei. Bei kurzen Störungen (Serverfehler, Verbindung weg) nach 15, 60 und 180 s nochmal versuchen. */
+async function download(url, file, waits = [15, 60, 180]) {
   const target = path.join(RAW, file);
   if (fs.existsSync(target) && !REFRESH) return target;
-  log('lade', url);
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Download fehlgeschlagen (${res.status}): ${url}`);
-  fs.writeFileSync(target, Buffer.from(await res.arrayBuffer()));
-  return target;
+  for (let attempt = 0; ; attempt++) {
+    log('lade', url);
+    let problem;
+    let retry = true;
+    try {
+      const res = await fetch(url);
+      if (res.ok) {
+        fs.writeFileSync(target, Buffer.from(await res.arrayBuffer()));
+        return target;
+      }
+      problem = res.status;
+      retry = res.status >= 500 || res.status === 429;
+    } catch (e) {
+      problem = e.message;
+    }
+    if (!retry || attempt >= waits.length) throw new Error(`Download fehlgeschlagen (${problem}): ${url}`);
+    log(`  Störung (${problem}), neuer Versuch in ${waits[attempt]} s`);
+    await new Promise((r) => setTimeout(r, waits[attempt] * 1000));
+  }
 }
 
 const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -763,7 +778,7 @@ async function buildCity(city, acc) {
       const file = path.join('mapillary', `features-${z}-${x}-${y}.pbf`);
       let target;
       try {
-        target = await download(`https://tiles.mapillary.com/maps/vtp/mly_map_feature_point/2/${z}/${x}/${y}?access_token=${encodeURIComponent(MLY_TOKEN)}`, file);
+        target = await download(`https://tiles.mapillary.com/maps/vtp/mly_map_feature_point/2/${z}/${x}/${y}?access_token=${encodeURIComponent(MLY_TOKEN)}`, file, []);
       } catch (e) {
         log('  Kachel übersprungen:', t, e.message);
         continue;
